@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cisco SD-WAN Network Dashboard</title>
+<style>
+  :root {
+    --cisco-blue: #049fd9;
+    --cisco-dark: #0d1b2a;
+    --cisco-mid: #112240;
+    --cisco-card: #1a2f4a;
+    --cisco-border: #1e3a5f;
+    --cisco-green: #00c853;
+    --cisco-yellow: #ffd600;
+    --cisco-red: #ff3d00;
+    --cisco-orange: #ff6d00;
+    --cisco-text: #ccd6f6;
+    --cisco-muted: #8892b0;
+    --cisco-accent: #64ffda;
+    --font: 'Segoe UI', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--cisco-dark);
+    color: var(--cisco-text);
+    font-family: var(--font);
+    min-height: 100vh;
+  }
+
+  /* ---- TOP NAV ---- */
+  .topbar {
+    background: var(--cisco-mid);
+    border-bottom: 1px solid var(--cisco-border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 28px;
+  }
+  .topbar .logo { display: flex; align-items: center; gap: 12px; }
+  .topbar .logo svg { width: 80px; }
+  .topbar .logo span { font-size: 14px; color: var(--cisco-muted); letter-spacing: 0.05em; }
+  .topbar .status-bar { display: flex; gap: 20px; }
+  .stat-pill {
+    display: flex; align-items: center; gap: 6px;
+    background: rgba(4,159,217,0.1); border: 1px solid rgba(4,159,217,0.3);
+    border-radius: 20px; padding: 4px 12px; font-size: 12px;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; }
+  .dot-green { background: var(--cisco-green); box-shadow: 0 0 6px var(--cisco-green); }
+  .dot-yellow { background: var(--cisco-yellow); }
+  .dot-red { background: var(--cisco-red); }
+
+  /* ---- TABS ---- */
+  .tabs {
+    display: flex; gap: 4px; padding: 16px 28px 0;
+    border-bottom: 1px solid var(--cisco-border);
+  }
+  .tab {
+    padding: 8px 20px; border-radius: 6px 6px 0 0; cursor: pointer;
+    font-size: 13px; font-weight: 500; color: var(--cisco-muted);
+    border: 1px solid transparent; border-bottom: none;
+    transition: all 0.2s;
+  }
+  .tab:hover { color: var(--cisco-cisco-text); background: rgba(255,255,255,0.04); }
+  .tab.active {
+    color: var(--cisco-accent); background: var(--cisco-card);
+    border-color: var(--cisco-border);
+    border-bottom: 1px solid var(--cisco-card);
+    margin-bottom: -1px;
+  }
+
+  /* ---- CONTENT AREA ---- */
+  .content { padding: 24px 28px; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* ---- SECTION HEADERS ---- */
+  .section-title {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em;
+    color: var(--cisco-blue); margin-bottom: 14px; display: flex; align-items: center; gap: 8px;
+  }
+  .section-title::after { content: ''; flex: 1; height: 1px; background: var(--cisco-border); }
+
+  /* ---- METRIC CARDS ---- */
+  .metrics-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 24px; }
+  .metric-card {
+    background: var(--cisco-card); border: 1px solid var(--cisco-border);
+    border-radius: 8px; padding: 16px; position: relative; overflow: hidden;
+  }
+  .metric-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0;
+    height: 2px; background: var(--cisco-blue);
+  }
+  .metric-card.green::before { background: var(--cisco-green); }
+  .metric-card.yellow::before { background: var(--cisco-yellow); }
+  .metric-card.red::before { background: var(--cisco-red); }
+  .metric-label { font-size: 11px; color: var(--cisco-muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px; }
+  .metric-value { font-size: 28px; font-weight: 700; color: #e6f1ff; line-height: 1; }
+  .metric-sub { font-size: 11px; color: var(--cisco-muted); margin-top: 6px; }
+  .metric-badge {
+    display: inline-block; font-size: 10px; padding: 2px 7px; border-radius: 10px;
+    margin-top: 6px; font-weight: 600;
+  }
+  .badge-up { background: rgba(0,200,83,0.15); color: var(--cisco-green); }
+  .badge-warn { background: rgba(255,214,0,0.15); color: var(--cisco-yellow); }
+
+  /* ---- TOPOLOGY ---- */
+  .topology-wrap { background: var(--cisco-card); border: 1px solid var(--cisco-border); border-radius: 8px; padding: 20px; margin-bottom: 24px; }
+  .topo-svg { width: 100%; height: 340px; }
+
+  /* ---- TWO COL ---- */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 24px; }
+  .three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin-bottom: 24px; }
+
+  /* ---- TABLE ---- */
+  .data-table-wrap { background: var(--cisco-card); border: 1px solid var(--cisco-border); border-radius: 8px; overflow: hidden; }
+  .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .data-table th { background: rgba(4,159,217,0.1); color: var(--cisco-blue); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--cisco-border); }
+  .data-table td { padding: 9px 14px; border-bottom: 1px solid rgba(30,58,95,0.5); }
+  .data-table tr:last-child td { border-bottom: none; }
+  .data-table tr:hover td { background: rgba(255,255,255,0.02); }
+  .status-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; padding: 2px 8px; border-radius: 10px; }
+  .chip-green { background: rgba(0,200,83,0.1); color: #69f0ae; border: 1px solid rgba(0,200,83,0.2); }
+  .chip-red { background: rgba(255,61,0,0.1); color: #ff7043; border: 1px solid rgba(255,61,0,0.2); }
+  .chip-yellow { background: rgba(255,214,0,0.1); color: #ffd54f; border: 1px solid rgba(255,214,0,0.2); }
+
+  /* ---- TRAFFIC CHART ---- */
+  .chart-box { background: var(--cisco-card); border: 1px solid var(--cisco-border); border-radius: 8px; padding: 16px; }
+  .chart-title { font-size: 12px; color: var(--cisco-muted); margin-bottom: 12px; }
+  canvas { display: block; }
+
+  /* ---- POLICY TABLE ---- */
+  .policy-item {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 14px; border-bottom: 1px solid rgba(30,58,95,0.5);
+    font-size: 13px;
+  }
+  .policy-item:last-child { border-bottom: none; }
+  .policy-name { color: var(--cisco-text); font-weight: 500; }
+  .policy-meta { font-size: 11px; color: var(--cisco-muted); margin-top: 2px; }
+  .policy-action { font-size: 11px; padding: 3px 10px; border-radius: 4px; font-weight: 600; }
+  .act-permit { background: rgba(0,200,83,0.12); color: #69f0ae; }
+  .act-deny { background: rgba(255,61,0,0.12); color: #ff7043; }
+  .act-redirect { background: rgba(4,159,217,0.15); color: var(--cisco-blue); }
+
+  /* ---- COMPONENT DIAGRAM ---- */
+  .comp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 24px; }
+  .comp-card {
+    background: var(--cisco-card); border: 1px solid var(--cisco-border); border-radius: 8px;
+    padding: 16px; cursor: pointer; transition: border-color 0.2s;
+  }
+  .comp-card:hover, .comp-card.selected { border-color: var(--cisco-blue); }
+  .comp-icon { font-size: 26px; margin-bottom: 10px; }
+  .comp-name { font-size: 14px; font-weight: 600; color: #e6f1ff; margin-bottom: 4px; }
+  .comp-role { font-size: 11px; color: var(--cisco-muted); line-height: 1.4; }
+  .comp-detail {
+    background: var(--cisco-card); border: 1px solid var(--cisco-blue);
+    border-radius: 8px; padding: 20px; margin-bottom: 24px;
+    animation: fadeIn 0.2s;
+  }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:translateY(0); } }
+  .comp-detail h3 { color: var(--cisco-accent); margin-bottom: 8px; font-size: 15px; }
+  .comp-detail p { font-size: 13px; color: var(--cisco-muted); line-height: 1.6; }
+  .comp-detail ul { font-size: 13px; color: var(--cisco-muted); padding-left: 16px; margin-top: 8px; line-height: 1.8; }
+
+  /* ---- BFD/OMP VISUALIZATION ---- */
+  .bfd-row { display: flex; gap: 12px; margin-bottom: 24px; }
+  .bfd-box { flex: 1; background: var(--cisco-card); border: 1px solid var(--cisco-border); border-radius: 8px; padding: 16px; }
+  .bfd-title { font-size: 12px; color: var(--cisco-blue); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 12px; }
+  .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 12px; }
+  .bar-label { width: 100px; color: var(--cisco-muted); flex-shrink: 0; }
+  .bar-track { flex: 1; background: rgba(255,255,255,0.05); border-radius: 3px; height: 8px; overflow: hidden; }
+  .bar-fill { height: 8px; border-radius: 3px; transition: width 1s ease; }
+  .bar-val { width: 38px; text-align: right; color: var(--cisco-text); }
+
+  /* ---- QUIZ ---- */
+  .quiz-box { background: var(--cisco-card); border: 1px solid var(--cisco-border); border-radius: 8px; padding: 24px; }
+  .quiz-q { font-size: 15px; color: #e6f1ff; margin-bottom: 18px; line-height: 1.5; font-weight: 500; }
+  .quiz-options { display: flex; flex-direction: column; gap: 10px; }
+  .quiz-opt {
+    padding: 12px 16px; border: 1px solid var(--cisco-border); border-radius: 6px;
+    cursor: pointer; font-size: 13px; transition: all 0.15s; color: var(--cisco-text);
+    background: transparent;
+  }
+  .quiz-opt:hover { border-color: var(--cisco-blue); background: rgba(4,159,217,0.06); }
+  .quiz-opt.correct { border-color: var(--cisco-green); background: rgba(0,200,83,0.08); color: #a5d6a7; }
+  .quiz-opt.wrong { border-color: var(--cisco-red); background: rgba(255,61,0,0.08); color: #ef9a9a; }
+  .quiz-feedback { margin-top: 14px; font-size: 13px; line-height: 1.5; padding: 10px 14px; border-radius: 6px; display: none; }
+  .quiz-feedback.show { display: block; }
+  .feedback-ok { background: rgba(0,200,83,0.08); color: #a5d6a7; border: 1px solid rgba(0,200,83,0.2); }
+  .feedback-no { background: rgba(255,61,0,0.08); color: #ef9a9a; border: 1px solid rgba(255,61,0,0.2); }
+  .quiz-nav { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; }
+  .btn {
+    padding: 8px 20px; border-radius: 6px; border: 1px solid var(--cisco-border);
+    background: transparent; color: var(--cisco-text); cursor: pointer; font-size: 13px;
+    transition: all 0.15s;
+  }
+  .btn:hover { border-color: var(--cisco-blue); color: var(--cisco-accent); }
+  .btn-primary { background: var(--cisco-blue); border-color: var(--cisco-blue); color: #fff; }
+  .btn-primary:hover { background: #0390c4; }
+  .quiz-progress { font-size: 12px; color: var(--cisco-muted); }
+  .score-display { text-align: center; padding: 30px; }
+  .score-num { font-size: 56px; font-weight: 700; color: var(--cisco-accent); }
+  .score-label { font-size: 14px; color: var(--cisco-muted); margin-top: 6px; }
+
+  /* ---- FOOTER ---- */
+  .footer { text-align: center; padding: 20px; font-size: 11px; color: var(--cisco-muted); border-top: 1px solid var(--cisco-border); margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="logo">
+    <svg viewBox="0 0 80 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <text x="0" y="22" font-size="22" font-weight="700" font-family="Arial" fill="#049fd9">cisco</text>
+    </svg>
+    <span>SD-WAN Network Dashboard</span>
+  </div>
+  <div class="status-bar">
+    <div class="stat-pill"><div class="dot dot-green"></div>8 Routers Online</div>
+    <div class="stat-pill"><div class="dot dot-yellow"></div>1 Warning</div>
+    <div class="stat-pill"><div class="dot dot-green"></div>Controllers Up</div>
+    <div class="stat-pill" style="color:#8892b0; font-size:12px;" id="clock"></div>
+  </div>
+</div>
+
+<!-- TABS -->
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('overview')">Overview</div>
+  <div class="tab" onclick="switchTab('topology')">Topology</div>
+  <div class="tab" onclick="switchTab('policy')">Policy</div>
+  <div class="tab" onclick="switchTab('components')">Components</div>
+  <div class="tab" onclick="switchTab('monitor')">Monitoring</div>
+  <div class="tab" onclick="switchTab('quiz')">Knowledge Quiz</div>
+</div>
+
+<div class="content">
+
+  <!-- ===== OVERVIEW ===== -->
+  <div class="tab-panel active" id="tab-overview">
+    <div class="metrics-row">
+      <div class="metric-card green">
+        <div class="metric-label">WAN Edges Online</div>
+        <div class="metric-value">8<span style="font-size:16px;color:var(--cisco-muted)">/9</span></div>
+        <div class="metric-badge badge-up">▲ 88.9% healthy</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Total Throughput</div>
+        <div class="metric-value">4.7<span style="font-size:16px;color:var(--cisco-muted)">Gbps</span></div>
+        <div class="metric-badge badge-up">↑ 12% vs yesterday</div>
+      </div>
+      <div class="metric-card yellow">
+        <div class="metric-label">Active OMP Sessions</div>
+        <div class="metric-value">34</div>
+        <div class="metric-badge badge-warn">1 flapping</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Policies Active</div>
+        <div class="metric-value">12</div>
+        <div class="metric-badge badge-up">All committed</div>
+      </div>
+    </div>
+
+    <div class="section-title">WAN Edge Device Status</div>
+    <div class="data-table-wrap" style="margin-bottom:24px">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Device</th><th>Site</th><th>Model</th><th>Transport</th>
+            <th>BFD Sessions</th><th>Uptime</th><th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>vEdge-HQ-01</td><td>Headquarters</td><td>vEdge 2000</td><td>MPLS / Internet</td><td>6</td><td>47d 3h</td><td><span class="status-chip chip-green"><span class="dot dot-green" style="width:5px;height:5px"></span>UP</span></td></tr>
+          <tr><td>vEdge-HQ-02</td><td>Headquarters</td><td>vEdge 2000</td><td>MPLS / Internet</td><td>6</td><td>47d 2h</td><td><span class="status-chip chip-green"><span class="dot dot-green" style="width:5px;height:5px"></span>UP</span></td></tr>
+          <tr><td>vEdge-BR-01</td><td>Branch – Karachi</td><td>vEdge 1000</td><td>Internet</td><td>4</td><td>22d 11h</td><td><span class="status-chip chip-green"><span class="dot dot-green" style="width:5px;height:5px"></span>UP</span></td></tr>
+          <tr><td>vEdge-BR-02</td><td>Branch – Lahore</td><td>vEdge 1000</td><td>Internet</td><td>4</td><td>18d 6h</td><td><span class="status-chip chip-green"><span class="dot dot-green" style="width:5px;height:5px"></span>UP</span></td></tr>
+          <tr><td>vEdge-BR-03</td><td>Branch – Peshawar</td><td>vEdge 1000</td><td>LTE / Internet</td><td>3</td><td>3d 14h</td><td><span class="status-chip chip-yellow">⚠ FLAP</span></td></tr>
+          <tr><td>CSR-DC-01</td><td>Data Center</td><td>CSR1000v</td><td>MPLS</td><td>8</td><td>60d 0h</td><td><span class="status-chip chip-green"><span class="dot dot-green" style="width:5px;height:5px"></span>UP</span></td></tr>
+          <tr><td>CSR-DC-02</td><td>Data Center</td><td>CSR1000v</td><td>MPLS / Internet</td><td>8</td><td>60d 0h</td><td><span class="status-chip chip-green"><span class="dot dot-green" style="width:5px;height:5px"></span>UP</span></td></tr>
+          <tr><td>vEdge-REM-01</td><td>Remote Office</td><td>vEdge 100</td><td>Internet</td><td>2</td><td>9d 5h</td><td><span class="status-chip chip-green"><span class="dot dot-green" style="width:5px;height:5px"></span>UP</span></td></tr>
+          <tr><td>vEdge-DR-01</td><td>DR Site</td><td>vEdge 2000</td><td>MPLS</td><td>0</td><td>—</td><td><span class="status-chip chip-red">✕ DOWN</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="two-col">
+      <div class="chart-box">
+        <div class="chart-title">7-Day WAN Throughput (Gbps)</div>
+        <canvas id="trafficChart" height="160"></canvas>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title">Traffic by Application (Top 5)</div>
+        <canvas id="appChart" height="160"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== TOPOLOGY ===== -->
+  <div class="tab-panel" id="tab-topology">
+    <div class="section-title">SD-WAN Logical Topology</div>
+    <div class="topology-wrap">
+      <svg class="topo-svg" viewBox="0 0 800 320" xmlns="http://www.w3.org/2000/svg">
+        <!-- BG -->
+        <rect width="800" height="320" fill="#1a2f4a" rx="6"/>
+
+        <!-- LEGEND -->
+        <circle cx="30" cy="16" r="5" fill="#049fd9"/>
+        <text x="40" y="20" fill="#8892b0" font-size="10" font-family="Segoe UI">Control Plane (DTLS)</text>
+        <circle cx="180" cy="16" r="5" fill="#00c853"/>
+        <text x="190" y="20" fill="#8892b0" font-size="10" font-family="Segoe UI">Data Plane (IPSec)</text>
+        <line x1="330" y1="16" x2="360" y2="16" stroke="#ffd600" stroke-width="2" stroke-dasharray="4,3"/>
+        <text x="368" y="20" fill="#8892b0" font-size="10" font-family="Segoe UI">OMP Routes</text>
+
+        <!-- CONTROLLERS (top row) -->
+        <!-- vManage -->
+        <g>
+          <rect x="60" y="40" width="110" height="46" rx="6" fill="#0d1b2a" stroke="#049fd9" stroke-width="1.5"/>
+          <text x="115" y="57" fill="#049fd9" font-size="11" font-weight="700" font-family="Segoe UI" text-anchor="middle">vManage</text>
+          <text x="115" y="72" fill="#8892b0" font-size="9" font-family="Segoe UI" text-anchor="middle">NMS / Orchestrator</text>
+        </g>
+        <!-- vSmart -->
+        <g>
+          <rect x="340" y="40" width="110" height="46" rx="6" fill="#0d1b2a" stroke="#049fd9" stroke-width="1.5"/>
+          <text x="395" y="57" fill="#049fd9" font-size="11" font-weight="700" font-family="Segoe UI" text-anchor="middle">vSmart</text>
+          <text x="395" y="72" fill="#8892b0" font-size="9" font-family="Segoe UI" text-anchor="middle">Controller / OMP</text>
+        </g>
+        <!-- vBond -->
+        <g>
+          <rect x="620" y="40" width="110" height="46" rx="6" fill="#0d1b2a" stroke="#049fd9" stroke-width="1.5"/>
+          <text x="675" y="57" fill="#049fd9" font-size="11" font-weight="700" font-family="Segoe UI" text-anchor="middle">vBond</text>
+          <text x="675" y="72" fill="#8892b0" font-size="9" font-family="Segoe UI" text-anchor="middle">Orchestrator / NAT</text>
+        </g>
+
+        <!-- Controller interconnects (DTLS) -->
+        <line x1="170" y1="63" x2="340" y2="63" stroke="#049fd9" stroke-width="1.2" stroke-dasharray="3,3"/>
+        <line x1="450" y1="63" x2="620" y2="63" stroke="#049fd9" stroke-width="1.2" stroke-dasharray="3,3"/>
+        <line x1="170" y1="70" x2="620" y2="70" stroke="#049fd9" stroke-width="0.8" stroke-dasharray="3,3" opacity="0.4"/>
+
+        <!-- WAN Edges (bottom row) -->
+        <!-- DC vEdge -->
+        <g>
+          <rect x="30" y="210" width="100" height="44" rx="6" fill="#0d1b2a" stroke="#00c853" stroke-width="1.5"/>
+          <text x="80" y="227" fill="#00c853" font-size="10" font-weight="700" font-family="Segoe UI" text-anchor="middle">Data Center</text>
+          <text x="80" y="242" fill="#8892b0" font-size="9" font-family="Segoe UI" text-anchor="middle">CSR1000v × 2</text>
+        </g>
+        <!-- HQ vEdge -->
+        <g>
+          <rect x="180" y="210" width="100" height="44" rx="6" fill="#0d1b2a" stroke="#00c853" stroke-width="1.5"/>
+          <text x="230" y="227" fill="#00c853" font-size="10" font-weight="700" font-family="Segoe UI" text-anchor="middle">Headquarters</text>
+          <text x="230" y="242" fill="#8892b0" font-size="9" font-family="Segoe UI" text-anchor="middle">vEdge 2000 × 2</text>
+        </g>
+        <!-- Branch 1 -->
+        <g>
+          <rect x="330" y="210" width="100" height="44" rx="6" fill="#0d1b2a" stroke="#00c853" stroke-width="1.5"/>
+          <text x="380" y="227" fill="#00c853" font-size="10" font-weight="700" font-family="Segoe UI" text-anchor="middle">Branch KHI</text>
+          <text x="380" y="242" fill="#8892b0" font-size="9" font-family="Segoe UI" text-anchor="middle">vEdge 1000</text>
+        </g>
+        <!-- Branch 2 -->
+        <g>
+          <rect x="480" y="210" width="100" height="44" rx="6" fill="#0d1b2a" stroke="#ffd600" stroke-width="1.5"/>
+          <text x="530" y="227" fill="#ffd600" font-size="10" font-weight="700" font-family="Segoe UI" text-anchor="middle">Branch PEW</text>
+          <text x="530" y="242" fill="#8892b0" font-size="9" font-family="Segoe UI" text-anchor="middle">vEdge 1000 ⚠</text>
+        </g>
+        <!-- Remote -->
+        <g>
+          <rect x="630" y="210" width="100" height="44" rx="6" fill="#0d1b2a" stroke="#00c853" stroke-width="1.5"/>
+          <text x="680" y="227" fill="#00c853" font-size="10" font-weight="700" font-family="Segoe UI" text-anchor="middle">Remote</text>
+          <text x="680" y="242" fill="#8892b0" font-size="9" font-family="Segoe UI" text-anchor="middle">vEdge 100</text>
+        </g>
+
+        <!-- Control plane lines down from vSmart -->
+        <line x1="395" y1="86" x2="80" y2="210" stroke="#049fd9" stroke-width="1" stroke-dasharray="3,3" opacity="0.6"/>
+        <line x1="395" y1="86" x2="230" y2="210" stroke="#049fd9" stroke-width="1" stroke-dasharray="3,3" opacity="0.6"/>
+        <line x1="395" y1="86" x2="380" y2="210" stroke="#049fd9" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="395" y1="86" x2="530" y2="210" stroke="#049fd9" stroke-width="1" stroke-dasharray="3,3" opacity="0.6"/>
+        <line x1="395" y1="86" x2="680" y2="210" stroke="#049fd9" stroke-width="1" stroke-dasharray="3,3" opacity="0.6"/>
+
+        <!-- Data plane lines (IPSec between edges) -->
+        <line x1="130" y1="232" x2="180" y2="232" stroke="#00c853" stroke-width="1.8"/>
+        <line x1="280" y1="232" x2="330" y2="232" stroke="#00c853" stroke-width="1.8"/>
+        <line x1="430" y1="232" x2="480" y2="232" stroke="#00c853" stroke-width="1.4"/>
+        <line x1="580" y1="232" x2="630" y2="232" stroke="#00c853" stroke-width="1.4"/>
+
+        <!-- Internet / MPLS cloud labels -->
+        <rect x="295" y="135" width="200" height="36" rx="18" fill="none" stroke="#1e3a5f" stroke-width="1" stroke-dasharray="4,4"/>
+        <text x="395" y="150" fill="#8892b0" font-size="10" font-family="Segoe UI" text-anchor="middle">Internet / MPLS Transport</text>
+        <text x="395" y="163" fill="#8892b0" font-size="9" font-family="Segoe UI" text-anchor="middle">IPSec Tunnels (BFD monitored)</text>
+
+        <!-- ZTP label -->
+        <text x="675" y="290" fill="#8892b0" font-size="9" font-family="Segoe UI" text-anchor="middle">ZTP via vBond</text>
+        <line x1="675" y1="254" x2="675" y2="283" stroke="#049fd9" stroke-width="1" stroke-dasharray="2,3"/>
+
+        <!-- TLOC annotation -->
+        <text x="80" y="295" fill="#8892b0" font-size="9" font-family="Segoe UI" text-anchor="middle">TLOC: color+IP+encap</text>
+      </svg>
+    </div>
+
+    <div class="section-title">Transport Locators (TLOCs)</div>
+    <div class="data-table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr><th>Device</th><th>TLOC IP</th><th>Color</th><th>Encapsulation</th><th>Preference</th><th>Weight</th><th>State</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>vEdge-HQ-01</td><td>203.0.113.10</td><td><span style="color:#049fd9">■</span> mpls</td><td>ipsec</td><td>100</td><td>1</td><td><span class="status-chip chip-green">Active</span></td></tr>
+          <tr><td>vEdge-HQ-01</td><td>198.51.100.10</td><td><span style="color:#00c853">■</span> biz-internet</td><td>ipsec</td><td>50</td><td>1</td><td><span class="status-chip chip-green">Active</span></td></tr>
+          <tr><td>vEdge-BR-01</td><td>198.51.100.20</td><td><span style="color:#00c853">■</span> biz-internet</td><td>ipsec</td><td>50</td><td>1</td><td><span class="status-chip chip-green">Active</span></td></tr>
+          <tr><td>vEdge-BR-03</td><td>192.0.2.30</td><td><span style="color:#ffd600">■</span> lte</td><td>ipsec</td><td>10</td><td>1</td><td><span class="status-chip chip-yellow">Degraded</span></td></tr>
+          <tr><td>CSR-DC-01</td><td>203.0.113.5</td><td><span style="color:#049fd9">■</span> mpls</td><td>ipsec / gre</td><td>200</td><td>10</td><td><span class="status-chip chip-green">Active</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ===== POLICY ===== -->
+  <div class="tab-panel" id="tab-policy">
+    <div class="three-col">
+      <div class="metric-card">
+        <div class="metric-label">Control Policies</div>
+        <div class="metric-value">4</div>
+        <div class="metric-sub">Applied via vSmart</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Data Policies</div>
+        <div class="metric-value">5</div>
+        <div class="metric-sub">cflowd + DIA + FW</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">App-Aware Routes</div>
+        <div class="metric-value">3</div>
+        <div class="metric-sub">SLA class bound</div>
+      </div>
+    </div>
+
+    <div class="section-title">Control Policies (vSmart)</div>
+    <div class="data-table-wrap" style="margin-bottom:20px">
+      <div class="policy-item">
+        <div>
+          <div class="policy-name">Hub-Spoke Topology Policy</div>
+          <div class="policy-meta">Match: site-list BRANCHES → Action: set TLOC DC-HUB | Applied: all branches</div>
+        </div>
+        <span class="policy-action act-permit">PERMIT</span>
+      </div>
+      <div class="policy-item">
+        <div>
+          <div class="policy-name">Multi-Topology Route Leak</div>
+          <div class="policy-meta">Match: VPN 10 prefixes → Action: export to VPN 20 | Inter-VPN routing</div>
+        </div>
+        <span class="policy-action act-redirect">EXPORT</span>
+      </div>
+      <div class="policy-item">
+        <div>
+          <div class="policy-name">Branch-to-Branch Restrict</div>
+          <div class="policy-meta">Match: site-list BRANCHES src/dst → Action: reject | Force hairpin through DC</div>
+        </div>
+        <span class="policy-action act-deny">REJECT</span>
+      </div>
+      <div class="policy-item">
+        <div>
+          <div class="policy-name">Prefer DC Over Internet</div>
+          <div class="policy-meta">Match: all prefixes → Action: set preference DC TLOC 200 | Influence OMP path</div>
+        </div>
+        <span class="policy-action act-permit">PREFER</span>
+      </div>
+    </div>
+
+    <div class="section-title">Data Policies</div>
+    <div class="data-table-wrap" style="margin-bottom:20px">
+      <div class="policy-item">
+        <div>
+          <div class="policy-name">DIA Guest Internet</div>
+          <div class="policy-meta">Match: VPN 30 all traffic → Action: NAT Direct Internet via biz-internet TLOC</div>
+        </div>
+        <span class="policy-action act-redirect">DIA NAT</span>
+      </div>
+      <div class="policy-item">
+        <div>
+          <div class="policy-name">cflowd Telemetry</div>
+          <div class="policy-meta">Match: all → Action: cflowd collector 10.100.0.5:4739 | sampled 1/512</div>
+        </div>
+        <span class="policy-action act-permit">SAMPLE</span>
+      </div>
+      <div class="policy-item">
+        <div>
+          <div class="policy-name">Firewall – Inter-VRF</div>
+          <div class="policy-meta">Match: VPN 10 → VPN 20 → Service-insert UTD firewall node CSR-DC-01</div>
+        </div>
+        <span class="policy-action act-redirect">FW INSERT</span>
+      </div>
+      <div class="policy-item">
+        <div>
+          <div class="policy-name">Service Chaining – IPS</div>
+          <div class="policy-meta">Match: dst 0.0.0.0/0 VPN 10 → Service-insert IPS node vEdge-HQ-01</div>
+        </div>
+        <span class="policy-action act-redirect">IPS CHAIN</span>
+      </div>
+      <div class="policy-item">
+        <div>
+          <div class="policy-name">Drop Malformed</div>
+          <div class="policy-meta">Match: dscp 0 non-business hours → Action: drop | Night-time non-critical</div>
+        </div>
+        <span class="policy-action act-deny">DROP</span>
+      </div>
+    </div>
+
+    <div class="section-title">App-Aware Routing (SLA Class)</div>
+    <div class="data-table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr><th>SLA Class</th><th>Latency (ms)</th><th>Jitter (ms)</th><th>Loss (%)</th><th>App Groups</th><th>Fallback</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>Voice-SLA</b></td><td>&lt; 100</td><td>&lt; 10</td><td>&lt; 1</td><td>WebEx, VoIP</td><td>best-path</td></tr>
+          <tr><td><b>Business-SLA</b></td><td>&lt; 200</td><td>&lt; 50</td><td>&lt; 5</td><td>SAP, CRM</td><td>best-path</td></tr>
+          <tr><td><b>Bulk-SLA</b></td><td>&lt; 500</td><td>&lt; 100</td><td>&lt; 10</td><td>Backup, FTP</td><td>any-transport</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ===== COMPONENTS ===== -->
+  <div class="tab-panel" id="tab-components">
+    <div class="section-title">Click any component to learn more</div>
+    <div class="comp-grid">
+      <div class="comp-card" onclick="showComp('vmanage')">
+        <div class="comp-icon">🖥️</div>
+        <div class="comp-name">vManage</div>
+        <div class="comp-role">Network Management System — GUI, REST API, Policy orchestration</div>
+      </div>
+      <div class="comp-card" onclick="showComp('vsmart')">
+        <div class="comp-icon">🧠</div>
+        <div class="comp-name">vSmart</div>
+        <div class="comp-role">Controller — OMP, route distribution, policy enforcement</div>
+      </div>
+      <div class="comp-card" onclick="showComp('vbond')">
+        <div class="comp-icon">🔑</div>
+        <div class="comp-name">vBond</div>
+        <div class="comp-role">Orchestrator — NAT traversal, ZTP, initial authentication</div>
+      </div>
+      <div class="comp-card" onclick="showComp('vedge')">
+        <div class="comp-icon">📡</div>
+        <div class="comp-name">WAN Edge (vEdge/CSR)</div>
+        <div class="comp-role">Data plane — IPSec tunnels, routing, BFD, policy execution</div>
+      </div>
+      <div class="comp-card" onclick="showComp('omp')">
+        <div class="comp-icon">🔄</div>
+        <div class="comp-name">OMP Protocol</div>
+        <div class="comp-role">Overlay Management Protocol — SD-WAN's control-plane routing protocol</div>
+      </div>
+      <div class="comp-card" onclick="showComp('bfd')">
+        <div class="comp-icon">💓</div>
+        <div class="comp-name">BFD</div>
+        <div class="comp-role">Bidirectional Forwarding Detection — liveness & SLA measurement</div>
+      </div>
+      <div class="comp-card" onclick="showComp('tloc')">
+        <div class="comp-icon">📍</div>
+        <div class="comp-name">TLOC</div>
+        <div class="comp-role">Transport Locator — IP + color + encapsulation identifier</div>
+      </div>
+      <div class="comp-card" onclick="showComp('ztp')">
+        <div class="comp-icon">⚡</div>
+        <div class="comp-name">Zero Touch Provisioning</div>
+        <div class="comp-role">Automated device on-boarding via vBond and vManage</div>
+      </div>
+      <div class="comp-card" onclick="showComp('qos')">
+        <div class="comp-icon">📊</div>
+        <div class="comp-name">QoS</div>
+        <div class="comp-role">Scheduling, shaping, policing — DSCP-based class-maps</div>
+      </div>
+    </div>
+
+    <div class="comp-detail" id="comp-detail" style="display:none">
+      <h3 id="cd-title"></h3>
+      <p id="cd-body"></p>
+      <ul id="cd-list"></ul>
+    </div>
+  </div>
+
+  <!-- ===== MONITORING ===== -->
+  <div class="tab-panel" id="tab-monitor">
+    <div class="section-title">BFD Session Quality (Live Simulation)</div>
+    <div class="bfd-row">
+      <div class="bfd-box">
+        <div class="bfd-title">Latency (ms)</div>
+        <div id="bfd-latency"></div>
+      </div>
+      <div class="bfd-box">
+        <div class="bfd-title">Jitter (ms)</div>
+        <div id="bfd-jitter"></div>
+      </div>
+      <div class="bfd-box">
+        <div class="bfd-title">Packet Loss (%)</div>
+        <div id="bfd-loss"></div>
+      </div>
+    </div>
+
+    <div class="section-title">OMP Route Table</div>
+    <div class="data-table-wrap" style="margin-bottom:20px">
+      <table class="data-table">
+        <thead>
+          <tr><th>Prefix</th><th>VPN</th><th>Type</th><th>Next-Hop TLOC</th><th>Origin</th><th>Metric</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>10.1.0.0/16</td><td>10</td><td>OMP</td><td>203.0.113.5 mpls</td><td>DC CSR-01</td><td>0</td></tr>
+          <tr><td>10.2.0.0/24</td><td>10</td><td>OMP</td><td>203.0.113.10 mpls</td><td>HQ-01</td><td>0</td></tr>
+          <tr><td>10.10.1.0/24</td><td>10</td><td>OMP</td><td>198.51.100.20 biz-int</td><td>BR-KHI</td><td>0</td></tr>
+          <tr><td>0.0.0.0/0</td><td>30</td><td>OMP-DIA</td><td>198.51.100.10 biz-int</td><td>HQ-01 NAT</td><td>0</td></tr>
+          <tr><td>172.16.0.0/12</td><td>20</td><td>OMP-leaked</td><td>203.0.113.5 mpls</td><td>DC CSR-01</td><td>0</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="section-title">vManage Alerts</div>
+    <div class="data-table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Time</th><th>Device</th><th>Severity</th><th>Event</th></tr></thead>
+        <tbody>
+          <tr><td>08:42</td><td>vEdge-BR-03</td><td><span class="status-chip chip-yellow">⚠ Medium</span></td><td>BFD session flapping on lte TLOC 192.0.2.30 (3 transitions)</td></tr>
+          <tr><td>06:15</td><td>vEdge-DR-01</td><td><span class="status-chip chip-red">✕ Critical</span></td><td>Control connection DOWN — device unreachable on vManage</td></tr>
+          <tr><td>02:30</td><td>CSR-DC-01</td><td><span class="status-chip chip-green">✓ Info</span></td><td>Image upgrade completed successfully — IOS-XE 17.9.3a</td></tr>
+          <tr><td>00:05</td><td>vEdge-REM-01</td><td><span class="status-chip chip-green">✓ Info</span></td><td>ZTP on-boarding complete — device joined overlay</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ===== QUIZ ===== -->
+  <div class="tab-panel" id="tab-quiz">
+    <div class="section-title">CCNP SD-WAN Knowledge Check</div>
+    <div class="quiz-box" id="quizBox">
+      <div class="quiz-q" id="qText"></div>
+      <div class="quiz-options" id="qOpts"></div>
+      <div class="quiz-feedback" id="qFeedback"></div>
+      <div class="quiz-nav">
+        <span class="quiz-progress" id="qProgress"></span>
+        <button class="btn btn-primary" id="qNext" onclick="nextQ()" style="display:none">Next Question →</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="footer">Cisco SD-WAN Dashboard | CCNP Enterprise | Honhaar Jawan Portal</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script>
+// ---- CLOCK ----
+function updateClock(){
+  var d=new Date();
+  document.getElementById('clock').textContent=d.toLocaleTimeString();
+}
+setInterval(updateClock,1000); updateClock();
+
+// ---- TABS ----
+function switchTab(name){
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// ---- CHARTS ----
+var ctx1=document.getElementById('trafficChart').getContext('2d');
+new Chart(ctx1,{
+  type:'line',
+  data:{
+    labels:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],
+    datasets:[
+      {label:'MPLS',data:[3.2,3.5,3.1,3.8,4.2,2.1,1.8],borderColor:'#049fd9',backgroundColor:'rgba(4,159,217,0.08)',tension:0.4,fill:true,pointRadius:3},
+      {label:'Internet',data:[1.1,1.3,1.2,1.5,1.8,0.9,0.6],borderColor:'#00c853',backgroundColor:'rgba(0,200,83,0.07)',tension:0.4,fill:true,pointRadius:3}
+    ]
+  },
+  options:{
+    responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{labels:{color:'#8892b0',font:{size:11}}}},
+    scales:{
+      x:{ticks:{color:'#8892b0',font:{size:10}},grid:{color:'rgba(255,255,255,0.04)'}},
+      y:{ticks:{color:'#8892b0',font:{size:10}},grid:{color:'rgba(255,255,255,0.04)'},title:{display:true,text:'Gbps',color:'#8892b0',font:{size:10}}}
+    }
+  }
+});
+
+var ctx2=document.getElementById('appChart').getContext('2d');
+new Chart(ctx2,{
+  type:'doughnut',
+  data:{
+    labels:['WebEx/Video','SAP','HTTP/S','Backup','VoIP'],
+    datasets:[{data:[38,22,18,14,8],backgroundColor:['#049fd9','#00c853','#ffd600','#ff6d00','#7c4dff'],borderWidth:0,hoverOffset:6}]
+  },
+  options:{
+    responsive:true,maintainAspectRatio:false,
+    plugins:{
+      legend:{position:'right',labels:{color:'#8892b0',font:{size:11},boxWidth:12,padding:10}}
+    }
+  }
+});
+
+// ---- COMPONENT DETAILS ----
+var compData={
+  vmanage:{title:'vManage — Network Management System',body:'vManage is the single pane of glass for the entire SD-WAN overlay. It provides a GUI dashboard, REST APIs, and a centralised policy engine. All configuration templates, device groups, and policies are pushed from here.',list:['Hosts device templates (Feature + CLI + Device)','Pushes centralised policies to vSmart','Provides real-time monitoring via vAnalytics','REST API on port 8443 for automation','Supports redundancy: 3-node cluster for HA']},
+  vsmart:{title:'vSmart — SD-WAN Controller',body:'vSmart acts as the control-plane brain of SD-WAN. It runs the OMP protocol, receives routes from all WAN edges, applies control policies, and redistributes approved routes back. It never forwards data-plane traffic.',list:['Runs OMP (port 12346/UDP)','Enforces topology policies (hub-spoke, mesh, custom)','Distributes service-side and transport routes','Communicates via DTLS with all WAN edges','Scalable: 1 vSmart per 5,500 devices approx.']},
+  vbond:{title:'vBond — Orchestrator',body:'vBond is the first point of contact for any new WAN edge. It authenticates the device, helps with NAT traversal, and directs the router to the correct vSmart and vManage. Once authenticated, the router no longer needs vBond for data traffic.',list:['Mandatory for ZTP on-boarding','Performs NAT traversal (STUN-like mechanism)','Must have a public IP or 1:1 NAT','Authenticates using certificates (CA-signed)','Acts as load-balancer for multiple vSmarts']},
+  vedge:{title:'WAN Edge — vEdge / IOS-XE SD-WAN (CSR/ISR/ASR)',body:'WAN edge devices are the data-plane routers. They form IPSec tunnels to each other (full or partial mesh as dictated by control policy), run BFD for health monitoring, execute data policies locally, and redistribute service-side routes into OMP.',list:['Supports dual/quad transport (MPLS+Internet+LTE)','Runs BFD on each TLOC pair (every 1 sec default)','Executes App-Aware Routing based on SLA class','Supports service insertion (firewall, IPS, WAF)','Zero Touch Provisioning via vBond']},
+  omp:{title:'OMP — Overlay Management Protocol',body:'OMP is SD-WAN\'s proprietary control-plane protocol, running between WAN edges and vSmart over DTLS. It carries three types of route advertisements: OMP routes (service-side prefixes), TLOC routes (transport endpoints), and service routes (chained services).',list:['TCP-like reliability over DTLS/TLS','Advertises OMP routes, TLOCs, and service routes','Best-path selection: TLOC preference → weight → origin','Graceful restart support for edge reload','OMP send-path-limit controls ECMP paths']},
+  bfd:{title:'BFD — Bidirectional Forwarding Detection',body:'BFD runs on every IPSec tunnel between WAN edges. It measures latency, jitter, and packet loss every second (configurable). If a tunnel fails BFD liveliness or SLA thresholds, App-Aware Routing switches traffic to a better path automatically.',list:['Default hello: 1000ms / multiplier: 7','Measures loss, latency, jitter per tunnel','Feeds metrics into App-Aware Routing engine','BFD colour controls which TLOC to check','"show bfd sessions" — key troubleshooting command']},
+  tloc:{title:'TLOC — Transport Locator',body:'A TLOC uniquely identifies a WAN transport attachment point on a vEdge. It is a 3-tuple: (system-IP, color, encapsulation). Colors like "mpls", "biz-internet", "lte" identify the transport type. Only TLOCs with the same color can form tunnels by default.',list:['Format: (system-IP, color, encap)','Colors: mpls, biz-internet, public-internet, lte, etc.','tloc-extension allows sharing a TLOC across routers','Restrict flag limits tunnels to same-color peers','TLOC preference & weight influence OMP path selection']},
+  ztp:{title:'Zero Touch Provisioning (ZTP)',body:'ZTP allows a new WAN edge to be on-boarded without manual CLI configuration. The device boots, fetches its serial number, contacts ztp.viptela.com (or a local ZTP server), authenticates with vBond, gets its initial configuration from vManage, and joins the overlay.',list:['Device ships with chassis/serial in vManage whitelist','Contacts vBond IP (DNS: ztp.viptela.com by default)','Certificate exchange with root CA via vManage','Receives Day-0 config: VPN 0, system, OMP settings','Fully automated — zero on-site engineering needed']},
+  qos:{title:'QoS — Quality of Service',body:'SD-WAN QoS is configured via vManage policies and pushed to all WAN edges. It uses DSCP markings from the LAN side, maps them to forwarding classes, and applies scheduling queues on the WAN interface. Policing can rate-limit specific traffic classes.',list:['Class-map → Policy-map → Interface binding','Default 4 queues: Voice, Critical, Best-Effort, Bulk','DSCP remarking on ingress or egress','WAN shaping rate per transport link','Traffic redirect to service node for inspection']}
+};
+function showComp(key){
+  var d=compData[key];
+  document.querySelectorAll('.comp-card').forEach(c=>c.classList.remove('selected'));
+  event.currentTarget.classList.add('selected');
+  document.getElementById('cd-title').textContent=d.title;
+  document.getElementById('cd-body').textContent=d.body;
+  var ul=document.getElementById('cd-list');
+  ul.innerHTML='';
+  d.list.forEach(function(i){var li=document.createElement('li');li.textContent=i;ul.appendChild(li);});
+  var det=document.getElementById('comp-detail');
+  det.style.display='block';
+  det.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+// ---- BFD LIVE BARS ----
+var bfdSites=[
+  {name:'HQ-01 MPLS',lat:12,jit:3,loss:0.1},
+  {name:'HQ-01 Internet',lat:28,jit:8,loss:0.4},
+  {name:'BR-KHI',lat:45,jit:12,loss:0.8},
+  {name:'BR-LHR',lat:38,jit:9,loss:0.3},
+  {name:'BR-PEW LTE',lat:180,jit:45,loss:4.2},
+  {name:'DC CSR-01',lat:8,jit:2,loss:0.0}
+];
+var latColors=['#00c853','#00c853','#049fd9','#049fd9','#ff3d00','#00c853'];
+function renderBFD(){
+  function rows(id,vals,max,col,suffix){
+    var h='';
+    bfdSites.forEach(function(s,i){
+      var v=vals[i]; var pct=Math.min(100,Math.round(v/max*100));
+      h+='<div class="bar-row"><span class="bar-label">'+s.name+'</span><div class="bar-track"><div class="bar-fill" style="width:'+pct+'%;background:'+latColors[i]+'"></div></div><span class="bar-val">'+v+suffix+'</span></div>';
+    });
+    document.getElementById(id).innerHTML=h;
+  }
+  var lats=bfdSites.map(function(s){return s.lat+(Math.random()*6-3)|0;});
+  var jits=bfdSites.map(function(s){return s.jit+(Math.random()*4-2)|0;});
+  var losses=bfdSites.map(function(s){return +(s.loss+(Math.random()*0.3-0.15)).toFixed(1);});
+  rows('bfd-latency',lats,200,null,'ms');
+  rows('bfd-jitter',jits,50,null,'ms');
+  rows('bfd-loss',losses,10,null,'%');
+}
+renderBFD(); setInterval(renderBFD,3000);
+
+// ---- QUIZ ----
+var questions=[
+  {q:'What are the three SD-WAN controllers?',opts:['vManage, vSmart, vBond','vManage, vEdge, vBond','vRouter, vSmart, vBond','vManage, vSmart, vRouter'],ans:0,exp:'vManage (NMS), vSmart (controller/OMP), and vBond (orchestrator/NAT traversal) are the three Cisco SD-WAN controllers.'},
+  {q:'What protocol does vSmart use to exchange routing information with WAN edges?',opts:['BGP','OSPF','OMP','EIGRP'],ans:2,exp:'OMP (Overlay Management Protocol) runs between vSmart and WAN edges over DTLS, carrying OMP routes, TLOC routes, and service routes.'},
+  {q:'A TLOC is a 3-tuple consisting of:',opts:['IP + mask + metric','system-IP + color + encapsulation','hostname + VRF + interface','IP + port + protocol'],ans:1,exp:'TLOC = (system-IP, color, encapsulation). It uniquely identifies a transport attachment point on a WAN edge device.'},
+  {q:'Which SD-WAN component is FIRST contacted by a new WAN edge during ZTP?',opts:['vManage','vSmart','vBond','DNS server'],ans:2,exp:'vBond is the orchestrator and first point of contact. It authenticates the device, handles NAT traversal, and directs it to vSmart and vManage.'},
+  {q:'BFD in SD-WAN is used primarily for:',opts:['Certificate exchange','Measuring tunnel latency, jitter, and loss for App-Aware Routing','Distributing OMP routes','Encrypting data traffic'],ans:1,exp:'BFD runs on each IPSec tunnel to continuously measure latency, jitter, and packet loss. These metrics drive App-Aware Routing path selection based on SLA class.'},
+  {q:'Which vManage policy type influences the control plane by manipulating TLOC and route advertisements at vSmart?',opts:['Data Policy','App-Aware Routing Policy','Control Policy','QoS Policy'],ans:2,exp:'Control Policies are applied on vSmart and influence OMP route/TLOC advertisements — used for hub-spoke topologies, route filtering, and path preferences.'},
+  {q:'Direct Internet Access (DIA) in SD-WAN is typically configured using which policy type?',opts:['Control Policy','Data Policy with NAT','OMP redistribution','QoS policy'],ans:1,exp:'DIA is configured using a Data Policy (centralized or localized) with a NAT action, sending matching traffic out the local internet TLOC instead of backhauling it.'},
+  {q:'In SD-WAN, what does "color" in a TLOC represent?',opts:['The encryption algorithm used','The label identifying the transport type (e.g. mpls, biz-internet, lte)','The DSCP marking of the tunnel traffic','The VPN the transport belongs to'],ans:1,exp:'Color is a label like "mpls", "biz-internet", "lte", or "public-internet" that identifies the type of WAN transport. By default, tunnels only form between same-color TLOCs.'},
+  {q:'Which command would you use on a WAN edge to verify active BFD sessions?',opts:['show omp routes','show sdwan control connections','show bfd sessions','show ip bgp summary'],ans:2,exp:'"show bfd sessions" displays all active BFD sessions, their state, colors, and measured SLA metrics (latency/jitter/loss). Critical for troubleshooting App-Aware Routing.'},
+  {q:'What is the purpose of the "restrict" keyword in a TLOC configuration?',opts:['Prevents the TLOC from advertising any routes','Limits tunnel formation to peers with the same color only','Encrypts the TLOC advertisement','Restricts the TLOC to a single VPN'],ans:1,exp:'The "restrict" flag on a TLOC (or in a TLOC list policy) prevents that TLOC from forming tunnels with peers of different colors — enforcing transport separation.'}
+];
+var qi=0, score=0, answered=false;
+function loadQ(){
+  if(qi>=questions.length){
+    document.getElementById('quizBox').innerHTML='<div class="score-display"><div class="score-num">'+score+'/'+questions.length+'</div><div class="score-label">CCNP SD-WAN Questions Answered</div><div style="margin-top:20px"><button class="btn btn-primary" onclick="restartQuiz()">Restart Quiz</button></div></div>';
+    return;
+  }
+  var q=questions[qi];
+  document.getElementById('qText').textContent=(qi+1)+'. '+q.q;
+  var optsEl=document.getElementById('qOpts');
+  optsEl.innerHTML='';
+  q.opts.forEach(function(o,i){
+    var b=document.createElement('button');
+    b.className='quiz-opt'; b.textContent=o;
+    b.onclick=function(){if(!answered)selectAnswer(i,b);};
+    optsEl.appendChild(b);
+  });
+  document.getElementById('qFeedback').className='quiz-feedback';
+  document.getElementById('qFeedback').textContent='';
+  document.getElementById('qNext').style.display='none';
+  document.getElementById('qProgress').textContent='Question '+(qi+1)+' of '+questions.length+' | Score: '+score;
+  answered=false;
+}
+function selectAnswer(i,btn){
+  answered=true;
+  var q=questions[qi];
+  var opts=document.querySelectorAll('.quiz-opt');
+  opts.forEach(function(o){o.style.cursor='default';});
+  var fb=document.getElementById('qFeedback');
+  if(i===q.ans){
+    score++;
+    btn.classList.add('correct');
+    fb.className='quiz-feedback show feedback-ok';
+    fb.textContent='✓ Correct! '+q.exp;
+  } else {
+    btn.classList.add('wrong');
+    opts[q.ans].classList.add('correct');
+    fb.className='quiz-feedback show feedback-no';
+    fb.textContent='✗ Not quite. '+q.exp;
+  }
+  document.getElementById('qNext').style.display='inline-block';
+  document.getElementById('qProgress').textContent='Question '+(qi+1)+' of '+questions.length+' | Score: '+score;
+}
+function nextQ(){ qi++; loadQ(); }
+function restartQuiz(){ qi=0; score=0; document.getElementById('quizBox').innerHTML=originalQuizHTML; loadQ(); }
+var originalQuizHTML;
+window.addEventListener('DOMContentLoaded',function(){
+  originalQuizHTML=document.getElementById('quizBox').innerHTML;
+  loadQ();
+});
+</script>
+</body>
+</html>
